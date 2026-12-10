@@ -12,13 +12,13 @@ jobs:
         with:
           node-version: '22'
       - run: pip install platformio==6.2.0
-      - run: pio run -e ttgo-t-display -e ttgo-t-display-usb-sense -e ttgo-t-display-service
+      - run: pio run -e ttgo-t-display -e ttgo-t-display-usb-sense -e ttgo-t-display-service -e lilygo-t-display-s3
       - run: python tools/check.py
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-bundles
           include-hidden-files: true
           path: |
-            .pio/build/ttgo-t-display*/firmware.bin
-            .pio/build/ttgo-t-display*/bootloader.bin
-            .pio/build/ttgo-t-display*/partitions.bin
+            .pio/build/*/firmware.bin
+            .pio/build/*/bootloader.bin
+            .pio/build/*/partitions.bin

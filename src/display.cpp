@@ -4,10 +4,15 @@
 #include <math.h>
 #include <algorithm>
 void Display::wake(uint8_t brightness) {
+#if !LOGGER_BOARD_S3
     rtc_gpio_hold_dis(static_cast<gpio_num_t>(PIN_TFT_BL));
     rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_TFT_BL));
+#endif
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, LOW);
+#if LOGGER_BOARD_S3
+    delay(3); // Reset the AW9364 brightness counter.
+#endif
     if (!initialized_) {
         tft_.init();
         tft_.setRotation(1);
@@ -18,7 +23,19 @@ void Display::wake(uint8_t brightness) {
         tft_.writecommand(TFT_DISPON);
     }
     tft_.fillScreen(TFT_BLACK);
+#if LOGGER_BOARD_S3
+    digitalWrite(PIN_TFT_BL, HIGH);
+    delayMicroseconds(30);
+    const int level = (brightness + 15) / 16;
+    for (int step = level; step < 16; ++step) {
+        digitalWrite(PIN_TFT_BL, LOW);
+        delayMicroseconds(1);
+        digitalWrite(PIN_TFT_BL, HIGH);
+        delayMicroseconds(1);
+    }
+#else
     analogWrite(PIN_TFT_BL, brightness);
+#endif
     awake_ = true;
 }
 void Display::sleep() {
@@ -26,7 +43,9 @@ void Display::sleep() {
         tft_.writecommand(TFT_DISPOFF);
         tft_.writecommand(TFT_SLPIN);
     }
+#if !LOGGER_BOARD_S3
     analogWrite(PIN_TFT_BL, 0);
+#endif
     digitalWrite(PIN_TFT_BL, LOW);
     awake_ = false;
 }
@@ -35,7 +54,7 @@ void Display::header(const char *title) {
     tft_.setTextDatum(TL_DATUM);
     tft_.setTextColor(TFT_CYAN, TFT_BLACK);
     tft_.drawString(title, 6, 3, 2);
-    tft_.drawFastHLine(6, 23, 228, TFT_DARKGREY);
+    tft_.drawFastHLine(6, 23, tft_.width() - 12, TFT_DARKGREY);
     tft_.setTextColor(TFT_WHITE, TFT_BLACK);
 }
 void Display::unitText(const char *text, int x, int y, uint8_t font, uint16_t color) {
@@ -65,12 +84,14 @@ void Display::values(const Reading &r, float battery, bool external, Storage &st
             snprintf(value, sizeof(value), "%.1f %%", r.humidity);
             tft_.drawString(value, 7, 70, 4);
         } else tft_.drawString("RH: n/a", 7, 74, 2);
-        snprintf(value, sizeof(value), "%.1f hPa", r.pressure / 100);
-        tft_.drawString(value, 137, 73, 2);
+        if (isfinite(r.pressure)) {
+            snprintf(value, sizeof(value), "%.1f hPa", r.pressure / 100);
+            tft_.drawString(value, 137, 73, 2);
+        }
     } else {
         tft_.setTextColor(TFT_ORANGE, TFT_BLACK);
         tft_.drawString("Sensor unavailable", 7, 42, 2);
-        tft_.drawString(r.error.isEmpty() ? "Check 3V / G / 21 / 22" : r.error, 7, 64, 2);
+        tft_.drawString(r.error.isEmpty() ? "Check I2C wiring" : r.error, 7, 64, 2);
     }
     SessionSummary info;
     if (r.valid && storage.sessionInfo(session, info) && info.extrema.valid) {
@@ -82,10 +103,12 @@ void Display::values(const Reading &r, float battery, bool external, Storage &st
             snprintf(range, sizeof(range), "min %.1f max %.1f%%", b.minH / 100.0f, b.maxH / 100.0f);
             tft_.drawString(range, 7, 99, 1);
         }
-        snprintf(range, sizeof(range), "min %.1f hPa", b.minP / 100.0f);
-        tft_.drawString(range, 137, 92, 1);
-        snprintf(range, sizeof(range), "max %.1f hPa", b.maxP / 100.0f);
-        tft_.drawString(range, 137, 102, 1);
+        if (b.minP) {
+            snprintf(range, sizeof(range), "min %.1f hPa", b.minP / 100.0f);
+            tft_.drawString(range, 137, 92, 1);
+            snprintf(range, sizeof(range), "max %.1f hPa", b.maxP / 100.0f);
+            tft_.drawString(range, 137, 102, 1);
+        }
     } else if (r.valid) {
         tft_.setTextColor(TFT_DARKGREY, TFT_BLACK);
         tft_.drawString("Session min/max: no stored samples", 7, 56, 1);
@@ -100,14 +123,18 @@ void Display::values(const Reading &r, float battery, bool external, Storage &st
 void Display::graph(Storage &storage, const ClockState &clock, bool pressure) {
     if (!awake_) return;
     header("Last 8 hours");
-    constexpr size_t N = 208;
+    constexpr size_t N = LOGGER_BOARD_S3 ? 288 : 208;
     // The Arduino loop stack is only 8 KiB. This single-threaded view can reuse
     // static bins rather than placing ~5 KiB beside filesystem/library frames.
     static HistoryBin bins[N];
     storage.history(clock, GRAPH_SECONDS, bins, N);
     for (int channel = 0; channel < 2; ++channel) {
         float low = 10000, high = -10000;
-        for (auto &b : bins) if (b.valid && !b.gap && (!channel || pressure || (b.humidityValid && !b.humidityGap))) {
+        auto available = [&](const HistoryBin &b) {
+            return b.valid && !b.gap && (!channel ||
+                (pressure ? b.minP && !b.pressureGap : b.humidityValid && !b.humidityGap));
+        };
+        for (auto &b : bins) if (available(b)) {
             low = std::min(low, channel ? (pressure ? b.minP : b.minH) / 100.0f : b.minT / 100.0f);
             high = std::max(high, channel ? (pressure ? b.maxP : b.maxH) / 100.0f : b.maxT / 100.0f);
         }
@@ -127,7 +154,7 @@ void Display::graph(Storage &storage, const ClockState &clock, bool pressure) {
         uint32_t lastSession = 0;
         for (size_t i = 0; i < N; ++i) {
             auto &b = bins[i];
-            if (!b.valid || b.gap || (channel && !pressure && (!b.humidityValid || b.humidityGap))) { lastX = -1; continue; }
+            if (!available(b)) { lastX = -1; continue; }
             float min = channel ? (pressure ? b.minP : b.minH) / 100.0f : b.minT / 100.0f;
             float max = channel ? (pressure ? b.maxP : b.maxH) / 100.0f : b.maxT / 100.0f;
             int y1 = top + height - roundf((max - low) * height / (high - low));
@@ -140,8 +167,8 @@ void Display::graph(Storage &storage, const ClockState &clock, bool pressure) {
     }
     tft_.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
     tft_.drawString("-8h", 16, 117, 1);
-    tft_.drawString("-4h", 112, 117, 1);
-    tft_.drawString("now", 206, 117, 1);
+    tft_.drawString("-4h", 8 + N / 2, 117, 1);
+    tft_.drawString("now", N - 2, 117, 1);
 }
 void Display::device(const ClockState &clock, Storage &storage, uint32_t interval, bool external) {
     if (!awake_) return;

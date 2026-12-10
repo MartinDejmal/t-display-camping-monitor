@@ -9,6 +9,7 @@ struct HistoryBin {
     bool valid = false;
     bool gap = false;
     bool humidityValid = false, humidityGap = false;
+    bool pressureGap = false;
     int16_t minT = 0, maxT = 0;
     uint16_t minH = 0, maxH = 0;
     uint32_t minP = 0, maxP = 0;

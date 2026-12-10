@@ -183,13 +183,15 @@ void Storage::historyForSession(uint32_t session, uint32_t referenceElapsed, uin
         if (b.valid && b.session != r.session) b.gap = true;
         if (!b.valid) {
             b.minT = b.maxT = r.temperature;
-            b.minP = b.maxP = r.pressure;
             b.session = r.session;
             b.valid = true;
         } else {
             b.minT = std::min(b.minT, r.temperature);
             b.maxT = std::max(b.maxT, r.temperature);
-            b.minP = std::min(b.minP, r.pressure);
+        }
+        if (!logger::hasPressure(r)) b.pressureGap = true;
+        else {
+            b.minP = b.minP ? std::min(b.minP, r.pressure) : r.pressure;
             b.maxP = std::max(b.maxP, r.pressure);
         }
         if (!logger::hasHumidity(r)) b.humidityGap = true;
@@ -224,10 +226,13 @@ void Storage::includeInSummary(const logger::Record &r) {
         auto &b = it->extrema;
         if (!b.valid) {
             b.valid = true; b.session = r.session;
-            b.minT = b.maxT = r.temperature; b.minP = b.maxP = r.pressure;
+            b.minT = b.maxT = r.temperature;
         } else {
             b.minT = std::min(b.minT, r.temperature); b.maxT = std::max(b.maxT, r.temperature);
-            b.minP = std::min(b.minP, r.pressure); b.maxP = std::max(b.maxP, r.pressure);
+        }
+        if (logger::hasPressure(r)) {
+            b.minP = b.minP ? std::min(b.minP, r.pressure) : r.pressure;
+            b.maxP = std::max(b.maxP, r.pressure);
         }
         if (logger::hasHumidity(r)) {
             if (!b.humidityValid) { b.minH = b.maxH = r.humidity; b.humidityValid = true; }

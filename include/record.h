@@ -10,6 +10,7 @@ constexpr uint16_t FLAG_HUMIDITY = 4;
 constexpr uint16_t TYPE_MASK = 0x30;
 constexpr uint16_t TYPE_BME280 = 0x10;
 constexpr uint16_t TYPE_BMP085180 = 0x20;
+constexpr uint16_t TYPE_SHT40 = 0x30;
 constexpr uint16_t LEGACY_RECORD_VERSION = 0x1000;
 constexpr uint16_t RECORD_VERSION = 0x2000;
 constexpr uint16_t HUMIDITY_UNAVAILABLE = 0xffff;
@@ -49,13 +50,22 @@ inline bool hasHumidity(const Record &r) {
         ((r.flags & 0xf000) == LEGACY_RECORD_VERSION || (r.flags & FLAG_HUMIDITY));
 }
 inline uint16_t typeFlags(SensorType type) {
-    return type == SensorType::Bme280 ? TYPE_BME280 : type == SensorType::Bmp085180 ? TYPE_BMP085180 : 0;
+    switch (type) {
+    case SensorType::Bme280: return TYPE_BME280;
+    case SensorType::Bmp085180: return TYPE_BMP085180;
+    case SensorType::Sht40: return TYPE_SHT40;
+    default: return 0;
+    }
 }
 inline SensorType recordSensorType(const Record &r) {
     if ((r.flags & 0xf000) == LEGACY_RECORD_VERSION)
         return r.flags & FLAG_SENSOR_OK ? SensorType::Bme280 : SensorType::None;
     return (r.flags & TYPE_MASK) == TYPE_BME280 ? SensorType::Bme280 :
-        (r.flags & TYPE_MASK) == TYPE_BMP085180 ? SensorType::Bmp085180 : SensorType::None;
+        (r.flags & TYPE_MASK) == TYPE_BMP085180 ? SensorType::Bmp085180 :
+        (r.flags & TYPE_MASK) == TYPE_SHT40 ? SensorType::Sht40 : SensorType::None;
+}
+inline bool hasPressure(const Record &r) {
+    return (r.flags & FLAG_SENSOR_OK) && r.pressure != 0 && recordSensorType(r) != SensorType::Sht40;
 }
 constexpr const char *CSV_HEADER = "session,elapsed_s,utc_epoch,temperature_c,humidity_pct,pressure_pa,sensor_ok,humidity_available,sensor_type\r\n";
 inline int formatCsvRow(const Record &r, char *out, size_t size) {
@@ -63,7 +73,7 @@ inline int formatCsvRow(const Record &r, char *out, size_t size) {
     if (r.flags & FLAG_UTC) snprintf(epoch, sizeof(epoch), "%lu", static_cast<unsigned long>(r.epoch));
     if (r.flags & FLAG_SENSOR_OK) {
         snprintf(temperature, sizeof(temperature), "%.2f", r.temperature / 100.0);
-        snprintf(pressure, sizeof(pressure), "%lu", static_cast<unsigned long>(r.pressure));
+        if (hasPressure(r)) snprintf(pressure, sizeof(pressure), "%lu", static_cast<unsigned long>(r.pressure));
         if (hasHumidity(r)) snprintf(humidity, sizeof(humidity), "%.2f", r.humidity / 100.0);
     }
     return snprintf(out, size, "%lu,%lu,%s,%s,%s,%s,%u,%u,%s\r\n",

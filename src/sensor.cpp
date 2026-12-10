@@ -4,6 +4,24 @@
 #include <math.h>
 #include <driver/gpio.h>
 namespace {
+uint8_t shtCrc(const uint8_t *bytes) {
+    uint8_t crc = 0xff;
+    for (int i = 0; i < 2; ++i) {
+        crc ^= bytes[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc << 1) ^ ((crc & 0x80) ? 0x31 : 0);
+    }
+    return crc;
+}
+bool readSht(uint8_t address, uint8_t command, uint8_t waitMs, uint8_t (&data)[6]) {
+    Wire.beginTransmission(address);
+    Wire.write(command);
+    if (Wire.endTransmission() != 0) return false;
+    delay(waitMs);
+    if (Wire.requestFrom(address, static_cast<uint8_t>(sizeof(data))) != sizeof(data)) return false;
+    for (auto &byte : data) byte = Wire.read();
+    return shtCrc(data) == data[2] && shtCrc(data + 3) == data[5];
+}
 bool readRegister(uint8_t address, uint8_t reg, uint8_t &value) {
     Wire.beginTransmission(address);
     Wire.write(reg);
@@ -119,6 +137,15 @@ void Sensor::begin() {
     if (!Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000)) { error_ = "I2C driver start failed"; return; }
     Wire.setTimeOut(50);
     error_ = "No I2C response";
+    for (uint8_t addr : {0x44, 0x45, 0x46}) {
+        uint8_t serial[6];
+        if (!readSht(addr, 0x89, 2, serial)) continue;
+        address_ = detectedAddress_ = addr;
+        type_ = SensorType::Sht40;
+        error_ = "";
+        Serial.printf("[sensor] 0x%02X SHT40: serial response CRC OK\n", addr);
+        return;
+    }
     Serial.printf("[BME] probe SDA=%d SCL=%d levels=%d/%d\n", PIN_I2C_SDA, PIN_I2C_SCL,
         digitalRead(PIN_I2C_SDA), digitalRead(PIN_I2C_SCL));
     for (uint8_t addr : {0x76, 0x77}) {
@@ -163,9 +190,22 @@ Reading Sensor::measure() {
     r.address = detectedAddress_;
     r.chipId = chipId_;
     r.type = type_;
-    r.humidityAvailable = type_ == SensorType::Bme280;
+    r.humidityAvailable = type_ == SensorType::Bme280 || type_ == SensorType::Sht40;
     r.error = error_;
     if (!address_) return r;
+    if (type_ == SensorType::Sht40) {
+        uint8_t data[6];
+        if (!readSht(address_, 0xfd, 10, data)) {
+            address_ = 0;
+            r.error = "SHT40 read or CRC failed";
+            return r;
+        }
+        r.temperature = -45.0f + 175.0f * ((data[0] << 8) | data[1]) / 65535.0f;
+        r.humidity = constrain(-6.0f + 125.0f * ((data[3] << 8) | data[4]) / 65535.0f, 0.0f, 100.0f);
+        r.valid = r.temperature >= -40.0f && r.temperature <= 125.0f;
+        if (!r.valid) r.error = "Invalid SHT40 temperature";
+        return r;
+    }
     uint8_t id = 0;
     if (!readRegister(address_, 0xd0, id) || id != chipId_) {
         address_ = 0;
@@ -219,6 +259,12 @@ void Sensor::diagnose() {
                 uint8_t result = Wire.endTransmission();
                 if (result == 0) {
                     ++found;
+                    if (addr >= 0x44 && addr <= 0x46) {
+                        uint8_t serial[6];
+                        Serial.printf("[I2C] ACK 0x%02X SHT4x serial CRC=%s\n", addr,
+                            readSht(addr, 0x89, 2, serial) ? "ok" : "failed");
+                        continue;
+                    }
                     uint8_t id = 0;
                     bool read = readRegister(addr, 0xd0, id);
                     Serial.printf("[I2C] ACK 0x%02X chipID_read=%s chipID=0x%02X\n", addr, read ? "ok" : "failed", id);

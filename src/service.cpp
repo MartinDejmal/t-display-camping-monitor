@@ -164,7 +164,8 @@ void Service::status() {
     DynamicJsonDocument doc(6144);
     doc["version"] = FW_VERSION;
     doc["firmware_family"] = FIRMWARE_FAMILY;
-    doc["variant"] = FORCE_SERVICE_MODE ? "bench-service" : USB_SENSE_WIRED ? "usb-sense" : "battery";
+    doc["variant"] = LOGGER_BOARD_S3 ? "lilygo-t-display-s3" :
+        FORCE_SERVICE_MODE ? "bench-service" : USB_SENSE_WIRED ? "usb-sense" : "battery";
     doc["uptime_s"] = millis() / 1000;
     doc["free_heap_bytes"] = ESP.getFreeHeap();
     doc["min_free_heap_bytes"] = ESP.getMinFreeHeap();
@@ -185,12 +186,14 @@ void Service::status() {
     doc["sensor_address"] = reading_.address;
     doc["sensor_chip_id"] = reading_.chipId;
     doc["sensor_type"] = sensorTypeName(reading_.type);
+    doc["board"] = LOGGER_BOARD_FAMILY;
     doc["has_humidity"] = reading_.humidityAvailable;
     doc["humidity"] = nullptr;
+    doc["pressure_hpa"] = nullptr;
     if (reading_.valid) {
         doc["temperature"] = reading_.temperature;
         if (reading_.humidityAvailable) doc["humidity"] = reading_.humidity;
-        doc["pressure_hpa"] = reading_.pressure / 100;
+        if (isfinite(reading_.pressure)) doc["pressure_hpa"] = reading_.pressure / 100;
     }
     doc["session"] = clock_.session();
     doc["elapsed_s"] = clock_.elapsedS();
@@ -215,8 +218,12 @@ void Service::status() {
         JsonObject range = doc.createNestedObject("session_minmax");
         range["temperature_min"] = b.minT / 100.0f;
         range["temperature_max"] = b.maxT / 100.0f;
-        range["pressure_min_hpa"] = b.minP / 100.0f;
-        range["pressure_max_hpa"] = b.maxP / 100.0f;
+        range["pressure_min_hpa"] = nullptr;
+        range["pressure_max_hpa"] = nullptr;
+        if (b.minP) {
+            range["pressure_min_hpa"] = b.minP / 100.0f;
+            range["pressure_max_hpa"] = b.maxP / 100.0f;
+        }
         range["humidity_min"] = nullptr; range["humidity_max"] = nullptr;
         if (b.humidityValid) {
             range["humidity_min"] = b.minH / 100.0f;
@@ -346,8 +353,11 @@ void Service::history() {
             chunk += humidity ? String(b.minH / 100.0f, 2) : String("null"); chunk += ',';
             chunk += humidity ? String(b.maxH / 100.0f, 2) : String("null"); chunk += ',';
             chunk += String(b.session); chunk += ',';
-            chunk += String(b.minP / 100.0f, 2); chunk += ',';
-            chunk += String(b.maxP / 100.0f, 2); chunk += ']';
+            if (b.minP && !b.pressureGap) {
+                chunk += String(b.minP / 100.0f, 2); chunk += ',';
+                chunk += String(b.maxP / 100.0f, 2);
+            } else chunk += "null,null";
+            chunk += ']';
         }
         if (chunk.length() > 1024) { server_.sendContent(chunk); chunk = ""; if (tick_) tick_(); }
     }

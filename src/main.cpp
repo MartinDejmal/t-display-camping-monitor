@@ -60,7 +60,8 @@ void render() {
     case View::Device: display.device(clockState, storage, settings.intervalS, power.external()); break;
     case View::Service:
         if (service.running()) display.service(service.network(), service.ip(), settings.adminPassword, settings.authEnabled);
-        else display.message("Service unavailable", USB_SENSE_WIRED ? "Connect USB power" : "USB sense not fitted");
+        else display.message("Service unavailable", LOGGER_BOARD_S3 ? "Connect to USB host" :
+            USB_SENSE_WIRED ? "Connect USB power" : "USB sense not fitted");
         break;
     default: display.values(reading, battery, power.external(), storage, clockState.session()); break;
     }
@@ -91,7 +92,7 @@ void sampleDue() {
                 r.flags |= logger::FLAG_HUMIDITY;
                 r.humidity = lroundf(reading.humidity * 100);
             }
-            r.pressure = lroundf(reading.pressure);
+            if (isfinite(reading.pressure)) r.pressure = lroundf(reading.pressure);
         }
         const bool saved = storage.append(r);
         Serial.printf("sample session=%lu elapsed=%lu sensor=%s log=%s type=%s T=%.2f C P=%.1f Pa RH=%s\n",
@@ -130,12 +131,18 @@ void sleepNow() {
     esp_sleep_enable_timer_wakeup(std::max<uint64_t>(duration, 1000));
     rtc_gpio_init(static_cast<gpio_num_t>(PIN_ADC_ENABLE));
     rtc_gpio_set_direction(static_cast<gpio_num_t>(PIN_ADC_ENABLE), RTC_GPIO_MODE_OUTPUT_ONLY);
-    rtc_gpio_set_level(static_cast<gpio_num_t>(PIN_ADC_ENABLE), 1);
+    rtc_gpio_set_level(static_cast<gpio_num_t>(PIN_ADC_ENABLE), LOGGER_BOARD_S3 ? 0 : 1);
     rtc_gpio_hold_en(static_cast<gpio_num_t>(PIN_ADC_ENABLE));
+#if LOGGER_BOARD_S3
+    // GPIO38 is not an RTC pin. The S3 peripheral supply is also off in sleep.
+    gpio_hold_en(static_cast<gpio_num_t>(PIN_TFT_BL));
+    gpio_deep_sleep_hold_en();
+#else
     rtc_gpio_init(static_cast<gpio_num_t>(PIN_TFT_BL));
     rtc_gpio_set_direction(static_cast<gpio_num_t>(PIN_TFT_BL), RTC_GPIO_MODE_OUTPUT_ONLY);
     rtc_gpio_set_level(static_cast<gpio_num_t>(PIN_TFT_BL), 0);
     rtc_gpio_hold_en(static_cast<gpio_num_t>(PIN_TFT_BL));
+#endif
     Serial.flush();
     clockState.prepareSleep();
     esp_deep_sleep_start();
@@ -143,9 +150,14 @@ void sleepNow() {
 }
 void setup() {
     Serial.begin(115200);
+#if LOGGER_BOARD_S3
+    gpio_hold_dis(static_cast<gpio_num_t>(PIN_TFT_BL));
+    gpio_deep_sleep_hold_dis();
+#else
     // Keep display dark on every timer boot, before any library initialization.
     rtc_gpio_hold_dis(static_cast<gpio_num_t>(PIN_TFT_BL));
     rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_TFT_BL));
+#endif
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, LOW);
     ota.begin();
@@ -176,8 +188,9 @@ void setup() {
         if (!display.awake()) display.wake(settings.brightness);
         display.message("Settings ERROR", "Inspect serial / NVS backup");
     }
-    Serial.printf("T-Display %s usb_sense=%d bench=%d history=%s settings=%s\n", FW_VERSION,
-        USB_SENSE_WIRED, FORCE_SERVICE_MODE, storage.ready() ? "ok" : storage.error().c_str(), settingsOK ? "ok" : "error");
+    Serial.printf("T-Display %s usb_sense=%d bench=%d history=%s settings=%s board=%s\n", FW_VERSION,
+        USB_SENSE_WIRED, FORCE_SERVICE_MODE, storage.ready() ? "ok" : storage.error().c_str(),
+        settingsOK ? "ok" : "error", LOGGER_BOARD_FAMILY);
 }
 void loop() {
     if (Serial.available() && !service.updating() && !ota.trial()) {

@@ -44,6 +44,10 @@ async function run(){
   if(page==='overview'){
    assert.equal(p.get('temp').textContent,'23.9 °C');assert.equal(p.get('rh').textContent,'Neměří');assert.equal(p.get('pressure').textContent,'985.74 hPa');
    assert(p.get('clockBrief').textContent.includes('není nastavený'));
+   Object.assign(p.fixture,{sensor_type:'SHT40',has_humidity:true,humidity:50.4,pressure_hpa:null});
+   await p.sandbox.loadStatus();
+   assert.equal(p.get('rh').textContent,'50.4 %');
+   assert.equal(p.get('pressure').textContent,'Neměří');
   }
   if(page==='history'){
    assert(!p.get('ota')&&!p.get('measurementForm'),'Other tabs must not be embedded in history');

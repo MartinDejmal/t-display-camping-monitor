@@ -31,12 +31,15 @@ def partitions():
         end = offset + size
     assert len(slots) == 2 and slots[0] == slots[1]
     assert history * .9 > 30 * 1440 * 24, "Insufficient nominal 30-day payload space"
-    for image in (ROOT / ".pio/build").glob("ttgo-t-display*/firmware.bin"):
+    build = ROOT / ".pio/build"
+    images = [*build.glob("ttgo-t-display*/firmware.bin"), *build.glob("lilygo-t-display-s3/firmware.bin")]
+    for image in images:
         assert image.stat().st_size <= slots[0], f"Firmware exceeds OTA slot: {image}"
         usb = int(image.parent.name.endswith("usb-sense"))
         bench = int(image.parent.name.endswith("service"))
         sense = ":SENSE=33" if usb else ""
-        marker = f"|TDLOGGER:ORIGINAL:USB={usb}:BENCH={bench}:RECORD=2:PART=1:CONFIG=2{sense}|".encode()
+        board = "S3" if image.parent.name == "lilygo-t-display-s3" else "ORIGINAL"
+        marker = f"|TDLOGGER:{board}:USB={usb}:BENCH={bench}:RECORD=2:PART=1:CONFIG=2{sense}|".encode()
         assert marker in image.read_bytes(), f"Missing OTA compatibility marker: {image}"
         print(f"Image {image.parent.name}: {image.stat().st_size} / {slots[0]} bytes")
     print("Partitions: aligned, non-overlapping, dual OTA, 30-day payload fits")

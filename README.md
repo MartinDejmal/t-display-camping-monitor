@@ -1,12 +1,14 @@
 # T-Display environmental logger
 
-Firmware pro **původní TTGO T-Display, ESP32, ST7789 240 × 135** a jedno čidlo BME280 nebo BMP085/BMP180. Typ se rozpozná automaticky podle ID. Není určen pro T-Display-S3.
+Firmware pro **původní TTGO T-Display** (ESP32, ST7789 240 × 135) a **LilyGO T-Display S3** (ESP32-S3, ST7789 320 × 170). Automaticky rozpozná jedno připojené čidlo BME280, BMP085/BMP180 nebo SHT40.
 
 Měří standardně jednou za minutu, ukládá historii do interní flash a mezi měřeními používá deep sleep. Displej se při časovaném probuzení neinicializuje. Při externím napájení lze zpřístupnit web, CSV, konfiguraci a OTA.
 
 ## Stav
 
-Aktuálně **0.5.0**: pět Wi-Fi sítí v daném pořadí, samostatná záložka Wi-Fi se skenem a jednorázová synchronizace NTP po resetu na baterii. Varianta `ttgo-t-display-usb-sense` používá dělič VBUS na pinu **33**. Uživatel ověřil 2,42 V při USB a 0,12 V pouze na akumulátoru. Servis se zapíná automaticky na USB; po úvodním pokusu o NTP se na baterii Wi-Fi vypne a mezi měřeními se používá deep sleep.
+Verze **0.6.0** přidává cílovou desku LilyGO T-Display S3 a SHT40. SHT40 ukládá teplotu a vlhkost, tlak je v CSV prázdný a ve webovém API má hodnotu `null`.
+
+Verze **0.5.0** přidala pět Wi-Fi sítí v daném pořadí, samostatnou záložku Wi-Fi se skenem a jednorázovou synchronizaci NTP po resetu na baterii. Varianta `ttgo-t-display-usb-sense` používá dělič VBUS na pinu **33**. Uživatel ověřil 2,42 V při USB a 0,12 V pouze na akumulátoru. Servis se zapíná automaticky na USB; po úvodním pokusu o NTP se na baterii Wi-Fi vypne a mezi měřeními se používá deep sleep.
 
 Verze **0.4.2** přidala na displeji symbol ° k teplotám a menším písmem min/max teploty, vlhkosti a tlaku z dochovaných platných vzorků aktuální relace. BMP vlhkost nezobrazuje. Reset založí novou relaci; deep sleep ji zachová. Čerstvé neuložené měření na displeji do těchto historických min/max nevstupuje.
 
@@ -61,10 +63,11 @@ Akumulátor: 1S LiPo přes konektor desky s ověřenou polaritou. Pravé tlačí
 | `ttgo-t-display` | Bez detekčního děliče. Bateriový logger; Wi-Fi vypnutá i při USB. Nezapojený pin 33 nespouští servis. |
 | `ttgo-t-display-usb-sense` | Finální varianta po zapojení VBUS děliče. Automatický servis na USB, úsporný logger na baterii. |
 | `ttgo-t-display-service` | **Zkoušení před pájením.** Trvale zapnutý servis a Wi-Fi; předpokládá externí napájení. Nepoužívat pro měření výdrže ani ponechání na baterii. |
+| `lilygo-t-display-s3` | S3 s paralelním displejem, čtyřpinovým konektorem JST-SH (SDA GPIO43, SCL GPIO44), bateriovým ADC GPIO4 a servisním režimem při připojení k USB hostiteli. Samostatná USB nabíječka bez dat sama servis nezapne. |
 
 ## První sestavení a nahrání
 
-Použij PlatformIO Core. Platforma a přímé knihovny jsou připnuté v `platformio.ini`; CPU běží na 80 MHz. Lokálně ověřeno s Arduino-ESP32 2.0.17.
+Použij PlatformIO Core. Cílovou desku vyber před sestavením přes `-e` nebo nastav `default_envs` v `platformio.ini`. Původní ESP32 běží na 80 MHz, S3 na 240 MHz. Ve [schématu S3](https://github.com/Xinyuan-LilyGO/T-Display-S3/blob/main/schematic/T_Display_S3.pdf) vede čtyřpinový konektor na signály U0TXD/U0RXD, které firmware používá pro I²C. Sériová diagnostika zůstává na nativním USB.
 
 ```sh
 # Nyní, před pájením, na USB
@@ -74,6 +77,9 @@ pio device monitor -b 115200
 
 # Po osazení BME280 a detekce VBUS
 pio run -e ttgo-t-display-usb-sense -t upload
+
+# LilyGO T-Display S3, port uprav podle svého systému
+pio run -e lilygo-t-display-s3 -t upload --upload-port COM7
 ```
 
 První nahrání nové verze musí proběhnout **přes USB**, protože zavádí novou tabulku oddílů a bootloader. OTA mění pouze aplikaci. Přechod mezi variantami zapojení proveď také přes USB; web OTA odmítne jinou variantu. Od 0.4.3 značka USB varianty obsahuje také `SENSE=33`; starší USB obrazy pro pin 32 nejsou kompatibilní pro OTA a změna zapojení vyžaduje USB nahrání.
@@ -161,7 +167,7 @@ Ochrana pokrývá selhání po spuštění guardu. Neřeší selhání před vst
 ## Testy
 
 ```sh
-pio run -e ttgo-t-display -e ttgo-t-display-usb-sense -e ttgo-t-display-service
+pio run -e ttgo-t-display -e ttgo-t-display-usb-sense -e ttgo-t-display-service -e lilygo-t-display-s3
 python tools/check.py
 ```
 

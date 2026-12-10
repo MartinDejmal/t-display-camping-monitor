@@ -74,6 +74,15 @@ int main() {
     bme.flags = FLAG_SENSOR_OK | FLAG_HUMIDITY | typeFlags(SensorType::Bme280);
     seal(bme);
     assert(valid(bme) && hasHumidity(bme));
+    Record sht = legacy;
+    sht.flags = FLAG_SENSOR_OK | FLAG_UTC | FLAG_HUMIDITY | typeFlags(SensorType::Sht40);
+    sht.humidity = 5042;
+    sht.pressure = 0;
+    seal(sht);
+    assert(valid(sht) && hasHumidity(sht) && !hasPressure(sht));
+    assert(recordSensorType(sht) == SensorType::Sht40);
+    formatCsvRow(sht, csv, sizeof(csv));
+    assert(std::string(csv) == "42,3600,1800000000,-12.34,50.42,,1,1,SHT40\r\n");
     const char *marker = "|TDLOGGER:ORIGINAL:USB=1:BENCH=0:RECORD=2:PART=1|";
     std::string payload = std::string("garbage|TDLOGGx") + marker + "trailer";
     for (size_t chunk = 1; chunk <= payload.size(); ++chunk) {

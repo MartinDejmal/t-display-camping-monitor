@@ -93,7 +93,7 @@ function renderStatus(first){
  const s=state,utc=s.time_known?new Date(s.epoch*1000).toISOString():'Není nastavený · měření používá relativní čas';
  text('temp',s.sensor_ok?s.temperature.toFixed(1)+' °C':'—');
  text('rh',s.sensor_ok&&s.has_humidity&&Number.isFinite(s.humidity)?s.humidity.toFixed(1)+' %':s.sensor_ok&&!s.has_humidity?'Neměří':'—');
- text('pressure',s.sensor_ok?s.pressure_hpa.toFixed(2)+' hPa':'—');
+ text('pressure',s.sensor_ok?(Number.isFinite(s.pressure_hpa)?s.pressure_hpa.toFixed(2)+' hPa':'Neměří'):'—');
  text('clockBrief',s.time_known?'Kalendářní čas UTC: '+utc:'Kalendářní čas není nastavený. Měření a časové rozestupy fungují v relaci '+s.session+'.');
  const next='za '+s.next_sample_in_s+' s · interval '+s.interval_s+' s',last=s.last_write_age_s!==null&&s.last_write_age_s!==undefined?'před '+s.last_write_age_s+' s · '+place(s.last_write):place(s.last_write);
  text('overviewSensor',s.sensor_type+(s.sensor_error?' · '+s.sensor_error:''));text('overviewPower',powerLabel(s));text('overviewNext',next);text('overviewLast',last);text('overviewCount',s.record_count+' záznamů / '+s.session_count+' relací');text('overviewHealth',s.storage_error||s.sensor_error||'Měření a ukládání v pořádku');
