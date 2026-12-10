@@ -33,6 +33,43 @@ uint32_t appliedInterval = DEFAULT_INTERVAL_S;
 enum class View { Values, Graph, Device, Service };
 View view = View::Values;
 
+void exportSerialHistory() {
+    // ACK each group so a slow browser cannot overflow the USB CDC buffer.
+    constexpr unsigned batchSize = 8;
+    const uint32_t started = millis();
+    unsigned long count = 0;
+    uint16_t checksum = 0xffff;
+    auto active = [&]() {
+        return millis() - started < 360000UL && (!LOGGER_BOARD_S3 || power.external());
+    };
+    if (!storage.ready()) { Serial.println("TDH/1 ERROR storage"); return; }
+    Serial.printf("TDH/1 BEGIN %s %012llx\r\n", LOGGER_BOARD_FAMILY,
+        static_cast<unsigned long long>(ESP.getEfuseMac()));
+    Serial.print(logger::CSV_HEADER);
+    const bool complete = storage.visit([&](const logger::Record &record) {
+        power.poll();
+        if (!active()) return false;
+        char row[160];
+        const int length = logger::formatCsvRow(record, row, sizeof(row));
+        if (length <= 0 || length >= static_cast<int>(sizeof(row))) return false;
+        const auto *bytes = reinterpret_cast<const uint8_t *>(row);
+        if (Serial.write(bytes, length) != static_cast<size_t>(length)) return false;
+        checksum = logger::crc16(bytes, length, checksum);
+        if (++count % batchSize != 0) return true;
+        const uint32_t waitStarted = millis();
+        while (active() && millis() - waitStarted < 3000) {
+            power.poll();
+            if (Serial.available()) return Serial.read() == '+';
+            delay(1);
+        }
+        return false;
+    });
+    if (complete) Serial.printf("TDH/1 END %lu %04x\r\n", count, checksum);
+    else Serial.println("TDH/1 ERROR incomplete");
+    // A disconnected S3 can lose USB during this synchronous snapshot.
+    if (!power.external() && service.running()) service.stop();
+}
+
 class Button {
 public:
     explicit Button(int pin) : pin_(pin) {}
@@ -149,6 +186,9 @@ void sleepNow() {
 }
 }
 void setup() {
+#if LOGGER_BOARD_S3
+    Serial.setTxBufferSize(2048); // One complete USB history batch plus framing.
+#endif
     Serial.begin(115200);
 #if LOGGER_BOARD_S3
     gpio_hold_dis(static_cast<gpio_num_t>(PIN_TFT_BL));
@@ -202,6 +242,8 @@ void loop() {
         } else if (command == 'n') {
             Serial.printf("[network] external=%d running=%d slot=%d status=%d ip=%s\n", power.external(),
                 service.running(), service.wifiIndex()+1, static_cast<int>(WiFi.status()), WiFi.localIP().toString().c_str());
+        } else if (command == 'x') {
+            exportSerialHistory();
         } else if (command == 'v') {
             logger::Record latest;
             if (storage.latest(latest)) {

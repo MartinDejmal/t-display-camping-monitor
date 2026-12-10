@@ -140,21 +140,23 @@ bool Storage::append(logger::Record record) {
     }
     return ok;
 }
-void Storage::visit(const std::function<bool(const logger::Record &)> &callback) {
-    if (!ready_) return;
+bool Storage::visit(const std::function<bool(const logger::Record &)> &callback) {
+    if (!ready_) return false;
+    bool complete = true;
     const auto snapshot = blocks_;
     for (auto id : snapshot) {
         File f = LittleFS.open(path(id), FILE_READ);
-        if (!f) continue;
+        if (!f) { complete = false; continue; }
         const size_t limit = f.size() / sizeof(logger::Record);
         logger::Record r;
         for (size_t i = 0; i < limit; ++i) {
-            if (f.read(reinterpret_cast<uint8_t *>(&r), sizeof(r)) != sizeof(r)) break;
-            if (logger::valid(r) && !callback(r)) { f.close(); return; }
+            if (f.read(reinterpret_cast<uint8_t *>(&r), sizeof(r)) != sizeof(r)) { complete = false; break; }
+            if (logger::valid(r) && !callback(r)) { f.close(); return false; }
             if ((i & 63) == 0) yield();
         }
         f.close();
     }
+    return complete;
 }
 bool Storage::latest(logger::Record &r) {
     if (!ready_) return false;

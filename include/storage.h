@@ -30,7 +30,7 @@ class Storage {
 public:
     bool begin();
     bool append(logger::Record record);
-    void visit(const std::function<bool(const logger::Record &)> &callback);
+    bool visit(const std::function<bool(const logger::Record &)> &callback);
     void history(const ClockState &clock, uint32_t seconds, HistoryBin *bins, size_t count);
     void historyForSession(uint32_t session, uint32_t referenceElapsed, uint32_t seconds, HistoryBin *bins, size_t count);
     const HistorySummary &summary();

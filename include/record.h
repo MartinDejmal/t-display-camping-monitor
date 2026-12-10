@@ -27,8 +27,7 @@ struct Record {
 };
 #pragma pack(pop)
 static_assert(sizeof(Record) == 24, "Persistent record layout changed");
-inline uint16_t crc16(const uint8_t *data, size_t n) {
-    uint16_t crc = 0xffff;
+inline uint16_t crc16(const uint8_t *data, size_t n, uint16_t crc = 0xffff) {
     while (n--) {
         crc ^= static_cast<uint16_t>(*data++) << 8;
         for (int i = 0; i < 8; ++i)

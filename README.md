@@ -6,6 +6,8 @@ Měří standardně jednou za minutu, ukládá historii do interní flash a mezi
 
 ## Stav
 
+Verze **0.7.0** přidává lokální PC klient pro USB export historie, import aktivit Garmin z GPX/TCX a report s mapou a grafy. Viz [spuštění klienta](pc-client/README.md).
+
 Verze **0.6.0** přidává cílovou desku LilyGO T-Display S3 a SHT40. SHT40 ukládá teplotu a vlhkost, tlak je v CSV prázdný a ve webovém API má hodnotu `null`.
 
 Verze **0.5.0** přidala pět Wi-Fi sítí v daném pořadí, samostatnou záložku Wi-Fi se skenem a jednorázovou synchronizaci NTP po resetu na baterii. Varianta `ttgo-t-display-usb-sense` používá dělič VBUS na pinu **33**. Uživatel ověřil 2,42 V při USB a 0,12 V pouze na akumulátoru. Servis se zapíná automaticky na USB; po úvodním pokusu o NTP se na baterii Wi-Fi vypne a mezi měřeními se používá deep sleep.

@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  --paper: #f3f5ef;
+  --ink: #162c2a;
+  --muted: #4b625d;
+  --accent: #175c50;
+  --line: #cbd7ce;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 1160px; margin: auto; padding: 38px 24px; }
+header { border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+header span { font-size: .75rem; letter-spacing: .16em; font-weight: 750; color: var(--accent); }
+h1 { margin: 2px 0 0; font-size: clamp(2rem, 5vw, 3.3rem); line-height: 1.15; }
+h2 { font-size: 1.18rem; margin: 0 0 12px; }
+p { color: var(--muted); margin: 8px 0; }
+.panel { background: white; border: 1px solid var(--line); padding: 20px; border-radius: 12px; margin-bottom: 18px; }
+.inputs, .cards, .plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+label { display: grid; gap: 4px; font-size: .89rem; font-weight: 650; }
+.inputs button + label, .inputs div label { margin-top: 10px; }
+input, select, button { font: inherit; max-width: 100%; }
+input, select { background: #f8faf8; border: 1px solid var(--line); border-radius: 6px; padding: 7px; color: var(--ink); min-width: 0; }
+button { cursor: pointer; border: 1px solid var(--accent); border-radius: 7px; padding: 7px 12px; background: var(--accent); color: white; font-weight: 650; }
+button.secondary { background: white; color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.error { color: #a02525; }
+.stat { background: #e8f1eb; border-radius: 8px; padding: 10px 12px; }
+.stat strong { display: block; font-size: 1.12rem; }
+.stat span { color: var(--muted); font-size: .85rem; }
+figure { margin: 0; min-width: 0; }
+figcaption { font-weight: 700; }
+svg { width: 100%; height: auto; display: block; color: #234541; }
+svg text { font-family: system-ui, sans-serif; fill: currentColor; }
+.route-point:focus { stroke: #162c2a; stroke-width: 3; outline: none; }
+@media print {
+  :root { background: white; }
+  main { padding: 0; }
+  .panel, figure { break-inside: avoid; }
+  #options, #options ~ .actions, #options button, body > main > section { display: none; }
+}

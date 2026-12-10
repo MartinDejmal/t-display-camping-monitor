@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>T-Display · Analýza výletu</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<main>
+  <header><span>T-DISPLAY LOGGER</span><h1>Analýza výletu</h1><p>Spoj měření loggeru se záznamem trasy z Garminu.</p></header>
+  <section class="panel">
+    <h2>Vstupní data</h2>
+    <div class="inputs">
+      <div>
+        <button id="serial">Stáhnout z loggeru přes USB</button>
+        <button id="cancel" class="secondary" hidden>Zrušit přenos</button>
+        <label>nebo načíst historii (CSV)<input type="file" id="csv" accept=".csv,text/csv" multiple></label>
+      </div>
+      <label>Trasy Garmin (GPX nebo TCX)<input type="file" id="gps" accept=".gpx,.tcx" multiple></label>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="tracks"></p>
+  </section>
+  <section class="panel" id="options" hidden>
+    <h2>Výběr a párování</h2>
+    <div class="inputs">
+      <label>Historie<select id="dataset"></select></label>
+      <label>Měřicí relace<select id="session"></select></label>
+      <label>Posun času loggeru (s)<input type="number" step="1" value="0" id="shift"></label>
+      <label>Max. mezera GPS (s)<input type="number" min="1" max="3600" value="120" id="gap"></label>
+      <label>Začátek relace bez UTC (volitelné)<input type="text" id="anchor" placeholder="2026-11-06T16:54:52+01:00"></label>
+      <label>Obarvit body na mapě<select id="metric"><option value="t">Teplota</option><option value="rh">Vlhkost</option><option value="p">Tlak</option></select></label>
+    </div>
+    <p>Kladný posun přesune měření dopředu. Čas začátku zadej s časovým pásmem a vztáhni ho k nule relace.</p>
+    <div class="actions">
+      <button id="update">Přepočítat report</button>
+      <button id="report" class="secondary">Uložit HTML report</button>
+      <button id="enriched" class="secondary">Uložit CSV s polohou</button>
+      <button id="raw" class="secondary">Uložit původní CSV</button>
+    </div>
+  </section>
+  <article id="output"></article>
+</main>
+</body>
+</html>
